@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FlappyBird</title>
+
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #74ebd5, #9face6);
+  }
+
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    touch-action: none;
+  }
+
+  #startOverlay, #overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(14px);
+  }
+
+  #startOverlay {
+    background: rgba(0,0,0,0.35);
+  }
+
+  #overlay {
+    display: none;
+    flex-direction: column;
+    background: rgba(0,0,0,0.35);
+    color: white;
+  }
+
+  #startBox {
+    text-align: center;
+    padding: 30px 40px;
+    border-radius: 18px;
+    background: rgba(255,255,255,0.15);
+    color: white;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+  }
+
+  button {
+    margin-top: 15px;
+    padding: 12px 24px;
+    font-size: 18px;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    background: white;
+    transition: transform 0.2s;
+  }
+
+  button:hover {
+    transform: scale(1.05);
+  }
+
+  #winner {
+    font-size: 48px;
+    font-weight: bold;
+    margin-bottom: 20px;
+  }
+
+  @media (max-width: 600px) {
+    #winner {
+      font-size: 32px;
+    }
+  }
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<!-- START -->
+<div id="startOverlay">
+  <div id="startBox">
+    <h1>Flappy Bird</h1>
+    <p>🔴 Red: W</p>
+    <p>🟢 Green: ↑</p>
+    <button id="startBtn">Start Game</button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div id="overlay">
+  <div id="winner"></div>
+  <button id="restart">Restart</button>
+</div>
+
+<script>
+// -------------------- CANVAS --------------------
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let W = 0;
+let H = 0;
+let scale = 1;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+
+  W = window.innerWidth;
+  H = window.innerHeight;
+
+  scale = H / 800;
+
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+// -------------------- UI --------------------
+const startOverlay = document.getElementById("startOverlay");
+const startBtn = document.getElementById("startBtn");
+const overlay = document.getElementById("overlay");
+const winnerText = document.getElementById("winner");
+const restartBtn = document.getElementById("restart");
+
+// -------------------- STATE --------------------
+let started = false;
+let gameOver = false;
+let red, lime, pipes, frame;
+
+const gravity = 0.45;
+const jump = -8;
+
+// -------------------- RESET --------------------
+function reset() {
+  red = { x: W * 0.2, y: H / 2, vy: 0, color: "red", alive: true };
+  lime = { x: W * 0.25, y: H / 2, vy: 0, color: "lime", alive: true };
+
+  pipes = [];
+  frame = 0;
+  gameOver = false;
+
+  overlay.style.display = "none";
+}
+
+// -------------------- START --------------------
+startBtn.onclick = () => {
+  startOverlay.style.display = "none";
+  started = true;
+  requestAnimationFrame(update);
+};
+
+restartBtn.onclick = () => {
+  reset();
+  started = true;
+  requestAnimationFrame(update);
+};
+
+// -------------------- CONTROLS --------------------
+document.addEventListener("keydown", (e) => {
+  if (!started) return;
+
+  if (e.code === "KeyW") red.vy = jump * scale;
+  if (e.code === "ArrowUp") lime.vy = jump * scale;
+});
+
+// TOUCH
+canvas.addEventListener("touchstart", (e) => {
+  if (!started) return;
+
+  const x = e.touches[0].clientX;
+
+  if (x < W / 2) red.vy = jump * scale;
+  else lime.vy = jump * scale;
+});
+
+// -------------------- PIPES --------------------
+function addPipe() {
+  const gap = 180 * scale;
+  const top = Math.random() * (H - gap - 200 * scale) + 100 * scale;
+
+  pipes.push({ x: W, top, gap });
+}
+
+function hit(b, p) {
+  const size = 25 * scale;
+  const pipeW = 70 * scale;
+
+  return (
+    b.x < p.x + pipeW &&
+    b.x + size > p.x &&
+    (b.y < p.top || b.y + size > p.top + p.gap)
+  );
+}
+
+// -------------------- BIRDS --------------------
+function updateBird(b) {
+  if (!b.alive) return;
+
+  b.vy += gravity * scale;
+  b.y += b.vy;
+
+  if (b.y < 0 || b.y > H - 25 * scale) {
+    b.alive = false;
+  }
+}
+
+function drawBird(b) {
+  if (!b.alive) return;
+
+  const size = 25 * scale;
+
+  ctx.fillStyle = b.color;
+  ctx.shadowBlur = 18;
+  ctx.shadowColor = b.color;
+
+  ctx.fillRect(b.x, b.y, size, size);
+
+  ctx.shadowBlur = 0;
+}
+
+// -------------------- GAME OVER --------------------
+function showGameOver() {
+  gameOver = true;
+  overlay.style.display = "flex";
+
+  if (!red.alive && !lime.alive) {
+    winnerText.textContent = "Draw!";
+    winnerText.style.color = "white";
+  } else if (!red.alive) {
+    winnerText.textContent = "Green wins!";
+    winnerText.style.color = "lime";
+  } else {
+    winnerText.textContent = "Red wins!";
+    winnerText.style.color = "red";
+  }
+}
+
+// -------------------- PIPES --------------------
+function drawPipe(x, y, h) {
+  const width = 70 * scale;
+
+  const grad = ctx.createLinearGradient(x, 0, x + width, 0);
+  grad.addColorStop(0, "#1e7f3c");
+  grad.addColorStop(0.5, "#2ecc71");
+  grad.addColorStop(1, "#145a2a");
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, width, h);
+}
+
+// -------------------- LOOP --------------------
+function update() {
+  if (!started || gameOver) return;
+
+  frame++;
+
+  if (frame % 100 === 0) addPipe();
+
+  pipes.forEach(p => p.x -= 3 * scale);
+
+  pipes.forEach(p => {
+    if (hit(red, p)) red.alive = false;
+    if (hit(lime, p)) lime.alive = false;
+  });
+
+  updateBird(red);
+  updateBird(lime);
+
+  if (!red.alive || !lime.alive) {
+    showGameOver();
+    return;
+  }
+
+  draw();
+  requestAnimationFrame(update);
+}
+
+// -------------------- DRAW --------------------
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  pipes.forEach(p => {
+    drawPipe(p.x, 0, p.top);
+    drawPipe(p.x, p.top + p.gap, H - (p.top + p.gap));
+  });
+
+  drawBird(red);
+  drawBird(lime);
+}
+
+reset();
+</script>
+
+</body>
+</html>
